@@ -2,296 +2,321 @@ package com.dallabs.dalvpn;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Color;
-import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.security.crypto.EncryptedSharedPreferences;
+import androidx.security.crypto.MasterKey;
+
+import com.google.android.material.button.MaterialButton;
+import com.google.android.material.card.MaterialCardView;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 import com.wireguard.android.backend.GoBackend;
 import com.wireguard.android.backend.Tunnel;
 import com.wireguard.config.Config;
 
 import java.io.ByteArrayInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.InputStream;
+import java.io.BufferedReader;
+import java.io.InputStreamReader;
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-public class MainActivity extends Activity {
-    private static final int REQUEST_CONFIG = 4101;
+public class MainActivity extends AppCompatActivity {
     private static final int REQUEST_VPN_PERMISSION = 4102;
-
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
     private GoBackend backend;
     private Config config;
-    private String configText;
-    private TextView statusView;
-    private TextView configView;
-    private Button connectButton;
+    private TextInputEditText urlField;
+    private TextView statusView, configView;
+    private MaterialButton connectButton, importButton;
     private boolean connected = false;
     private boolean permissionPending = false;
 
     private final Tunnel tunnel = new Tunnel() {
-        @Override
-        public String getName() {
-            return "DalVPN";
-        }
-
-        @Override
-        public void onStateChange(State state) {
+        @Override public String getName() { return "DalVPN"; }
+        @Override public void onStateChange(State state) {
             runOnUiThread(() -> {
                 connected = state == State.UP;
-                showStatus(connected ? "CONNECTED" : "DISCONNECTED",
-                        connected ? Color.rgb(92, 220, 155) : Color.rgb(180, 190, 210));
-                connectButton.setText(connected ? "DISCONNECT" : "CONNECT");
+                renderStatus(connected ? "Connected" : "Not connected");
             });
         }
     };
 
-    private int dp(float value) {
-        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
-    }
-
-    private TextView text(String value, int size, int color, boolean bold) {
-        TextView view = new TextView(this);
-        view.setText(value);
-        view.setTextSize(size);
-        view.setTextColor(color);
-        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        return view;
-    }
-
-    private Button button(String label) {
-        Button b = new Button(this);
-        b.setText(label);
-        b.setAllCaps(false);
-        return b;
-    }
-
-    @Override
-    protected void onCreate(Bundle state) {
+    @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         backend = new GoBackend(this);
         buildScreen();
         loadSavedConfig();
     }
 
+    private int dp(float value) {
+        return (int) (value * getResources().getDisplayMetrics().density + 0.5f);
+    }
+
+    private TextView label(String value, int size) {
+        TextView view = new TextView(this);
+        view.setText(value);
+        view.setTextSize(size);
+        view.setTextColor(getColor(com.google.android.material.R.color.material_on_surface_emphasis_medium));
+        return view;
+    }
+
     private void buildScreen() {
+        int pad = dp(24);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER_HORIZONTAL);
-        root.setPadding(dp(24), dp(44), dp(24), dp(24));
-        root.setBackgroundColor(Color.rgb(9, 12, 22));
+        root.setPadding(pad, dp(38), pad, pad);
+        root.setBackgroundColor(getColor(com.google.android.material.R.color.material_dynamic_neutral10));
 
-        TextView brand = text("DALVPN", 15, Color.rgb(185, 155, 255), true);
-        brand.setLetterSpacing(0.22f);
+        TextView brand = new TextView(this);
+        brand.setText("DALVPN");
+        brand.setTextSize(14);
+        brand.setLetterSpacing(0.2f);
+        brand.setTextColor(getColor(com.google.android.material.R.color.material_dynamic_primary80));
+        brand.setTypeface(null, android.graphics.Typeface.BOLD);
         root.addView(brand);
 
-        TextView title = text("Private connection.", 28, Color.WHITE, true);
-        title.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        titleParams.topMargin = dp(38);
-        root.addView(title, titleParams);
+        TextView heading = new TextView(this);
+        heading.setText("Your connection.\nYour control.");
+        heading.setTextSize(30);
+        heading.setTypeface(null, android.graphics.Typeface.BOLD);
+        heading.setTextColor(getColor(com.google.android.material.R.color.material_dynamic_neutral_variant99));
+        LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
+        headingParams.topMargin = dp(22);
+        root.addView(heading, headingParams);
 
-        statusView = text("DISCONNECTED", 13, Color.rgb(180, 190, 210), true);
-        statusView.setGravity(Gravity.CENTER);
-        statusView.setPadding(dp(18), dp(10), dp(18), dp(10));
-        statusView.setBackgroundColor(Color.rgb(30, 25, 48));
-        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        statusParams.topMargin = dp(28);
-        root.addView(statusView, statusParams);
-
-        configView = text("No WireGuard configuration loaded", 14,
-                Color.rgb(185, 192, 207), false);
-        configView.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams configParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        configParams.topMargin = dp(28);
-        root.addView(configView, configParams);
-
-        Button importButton = button("Import WireGuard config");
-        LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        importParams.topMargin = dp(24);
-        root.addView(importButton, importParams);
-        importButton.setOnClickListener(v -> openConfigPicker());
-
-        connectButton = button("CONNECT");
-        LinearLayout.LayoutParams connectParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        connectParams.topMargin = dp(12);
-        root.addView(connectButton, connectParams);
+        MaterialCardView statusCard = new MaterialCardView(this);
+        statusCard.setRadius(dp(28));
+        statusCard.setCardElevation(0);
+        statusCard.setStrokeWidth(dp(1));
+        statusCard.setStrokeColor(getColor(com.google.android.material.R.color.material_dynamic_neutral_variant30));
+        statusCard.setCardBackgroundColor(getColor(com.google.android.material.R.color.material_dynamic_neutral20));
+        LinearLayout cardContent = new LinearLayout(this);
+        cardContent.setOrientation(LinearLayout.VERTICAL);
+        cardContent.setGravity(Gravity.CENTER);
+        cardContent.setPadding(dp(20), dp(26), dp(20), dp(22));
+        statusView = new TextView(this);
+        statusView.setText("Not connected");
+        statusView.setTextSize(22);
+        statusView.setTypeface(null, android.graphics.Typeface.BOLD);
+        statusView.setTextColor(getColor(com.google.android.material.R.color.material_dynamic_neutral_variant99));
+        cardContent.addView(statusView);
+        configView = label("No configuration imported", 13);
+        LinearLayout.LayoutParams configParams = new LinearLayout.LayoutParams(-2, -2);
+        configParams.topMargin = dp(8);
+        cardContent.addView(configView, configParams);
+        connectButton = new MaterialButton(this);
+        connectButton.setText("Connect");
+        connectButton.setCornerRadius(dp(18));
+        LinearLayout.LayoutParams connectParams = new LinearLayout.LayoutParams(-1, -2);
+        connectParams.topMargin = dp(22);
+        cardContent.addView(connectButton, connectParams);
+        statusCard.addView(cardContent);
+        LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
+        cardParams.topMargin = dp(26);
+        root.addView(statusCard, cardParams);
         connectButton.setOnClickListener(v -> toggleConnection());
 
-        TextView note = text(
-                "DalVPN uses the WireGuard tunnel engine. Import a valid .conf file from your VPN server first. "
-                + "The configuration is stored privately on this device. Never share it: it contains private keys.",
-                12, Color.rgb(135, 145, 165), false);
-        note.setGravity(Gravity.CENTER);
-        note.setLineSpacing(dp(4), 1.0f);
-        LinearLayout.LayoutParams noteParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        noteParams.topMargin = dp(28);
-        root.addView(note, noteParams);
+        TextView section = label("CONFIGURATION", 12);
+        section.setTypeface(null, android.graphics.Typeface.BOLD);
+        LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(-1, -2);
+        sectionParams.topMargin = dp(28);
+        root.addView(section, sectionParams);
 
-        TextView footer = text("DAL LABS  •  WIREGUARD", 11,
-                Color.rgb(105, 115, 137), true);
-        footer.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        footerParams.topMargin = dp(36);
-        root.addView(footer, footerParams);
+        TextInputLayout inputLayout = new TextInputLayout(this);
+        inputLayout.setHint("HTTPS configuration URL");
+        inputLayout.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINE);
+        inputLayout.setBoxCornerRadii(dp(16), dp(16), dp(16), dp(16));
+        urlField = new TextInputEditText(inputLayout);
+        urlField.setSingleLine(true);
+        urlField.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        inputLayout.addView(urlField, new ViewGroup.LayoutParams(-1, -2));
+        LinearLayout.LayoutParams inputParams = new LinearLayout.LayoutParams(-1, -2);
+        inputParams.topMargin = dp(12);
+        root.addView(inputLayout, inputParams);
 
+        importButton = new MaterialButton(this);
+        importButton.setText("Import from URL");
+        importButton.setIconResource(android.R.drawable.stat_sys_download_done);
+        importButton.setCornerRadius(dp(16));
+        LinearLayout.LayoutParams importParams = new LinearLayout.LayoutParams(-1, -2);
+        importParams.topMargin = dp(10);
+        root.addView(importButton, importParams);
+        importButton.setOnClickListener(v -> importFromUrl());
+
+        MaterialButton pasteButton = new MaterialButton(this, null,
+                com.google.android.material.R.attr.materialButtonOutlinedStyle);
+        pasteButton.setText("Paste configuration text");
+        pasteButton.setCornerRadius(dp(16));
+        root.addView(pasteButton, new LinearLayout.LayoutParams(-1, -2));
+        pasteButton.setOnClickListener(v -> showPasteDialog());
+
+        TextView footnote = label("WireGuard configs are validated before saving. Use HTTPS links from providers you trust.", 12);
+        footnote.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams footParams = new LinearLayout.LayoutParams(-1, -2);
+        footParams.topMargin = dp(16);
+        root.addView(footnote, footParams);
         setContentView(root);
     }
 
-    private void showStatus(String label, int color) {
-        statusView.setText(label);
-        statusView.setTextColor(color);
+    private void renderStatus(String message) {
+        statusView.setText(message);
+        connectButton.setText(connected ? "Disconnect" : "Connect");
     }
 
-    private void openConfigPicker() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"text/plain", "application/octet-stream"});
-        startActivityForResult(intent, REQUEST_CONFIG);
-    }
-
-    @Override
-    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-
-        if (requestCode == REQUEST_CONFIG && resultCode == RESULT_OK && data != null) {
-            Uri uri = data.getData();
-            if (uri == null) return;
-            try (InputStream in = getContentResolver().openInputStream(uri)) {
-                if (in == null) throw new IllegalStateException("Could not open selected file");
-                ByteArrayOutputStream out = new ByteArrayOutputStream();
-                byte[] buffer = new byte[8192];
-                int count;
-                while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
-                String candidate = out.toString(StandardCharsets.UTF_8.name());
-
-                Config parsed = parseConfig(candidate);
-                saveConfig(candidate);
-                configText = candidate;
-                config = parsed;
-                configView.setText("WireGuard configuration loaded");
-                Toast.makeText(this, "Configuration imported", Toast.LENGTH_SHORT).show();
-            } catch (Exception e) {
-                Toast.makeText(this, "Invalid config: " + safeMessage(e), Toast.LENGTH_LONG).show();
-            }
-        } else if (requestCode == REQUEST_VPN_PERMISSION) {
-            if (resultCode == RESULT_OK && permissionPending) {
-                permissionPending = false;
-                connectNow();
-            } else {
-                permissionPending = false;
-                Toast.makeText(this, "VPN permission was not granted", Toast.LENGTH_SHORT).show();
-            }
+    private void importFromUrl() {
+        String raw = urlField.getText() == null ? "" : urlField.getText().toString().trim();
+        Uri uri = Uri.parse(raw);
+        if (!"https".equalsIgnoreCase(uri.getScheme()) || uri.getHost() == null) {
+            urlField.setError("Enter a valid HTTPS URL");
+            return;
         }
+        importButton.setEnabled(false);
+        executor.execute(() -> {
+            HttpURLConnection connection = null;
+            try {
+                connection = (HttpURLConnection) new URL(raw).openConnection();
+                connection.setConnectTimeout(12000);
+                connection.setReadTimeout(12000);
+                connection.setInstanceFollowRedirects(false);
+                connection.setRequestMethod("GET");
+                connection.setRequestProperty("Accept", "text/plain");
+                int code = connection.getResponseCode();
+                if (code < 200 || code >= 300) throw new IllegalStateException("HTTP " + code);
+                if (connection.getContentLengthLong() > 65536) throw new IllegalStateException("Config exceeds 64 KiB");
+                StringBuilder text = new StringBuilder();
+                try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        text.append(line).append('\n');
+                        if (text.length() > 65536) throw new IllegalStateException("Config exceeds 64 KiB");
+                    }
+                }
+                installConfig(text.toString());
+            } catch (Exception e) {
+                runOnUiThread(() -> {
+                    importButton.setEnabled(true);
+                    Toast.makeText(this, "Import failed: " + message(e), Toast.LENGTH_LONG).show();
+                });
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+        });
     }
 
-    private Config parseConfig(String raw) throws Exception {
-        byte[] bytes = raw.getBytes(StandardCharsets.UTF_8);
-        return Config.parse(new ByteArrayInputStream(bytes));
+    private void showPasteDialog() {
+        EditText editor = new EditText(this);
+        editor.setHint("[Interface] ...");
+        editor.setMinLines(8);
+        editor.setGravity(Gravity.TOP);
+        editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        new MaterialAlertDialogBuilder(this).setTitle("Paste WireGuard config")
+                .setView(editor).setNegativeButton("Cancel", null)
+                .setPositiveButton("Import", (dialog, which) -> installConfig(editor.getText().toString()))
+                .show();
     }
 
-    private void saveConfig(String raw) throws Exception {
-        File file = new File(getFilesDir(), "wireguard.conf");
-        try (FileOutputStream out = new FileOutputStream(file, false)) {
-            out.write(raw.getBytes(StandardCharsets.UTF_8));
+    private void installConfig(String text) {
+        try {
+            Config parsed = Config.parse(new ByteArrayInputStream(text.getBytes(StandardCharsets.UTF_8)));
+            MasterKey key = new MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build();
+            android.content.SharedPreferences prefs = EncryptedSharedPreferences.create(
+                    this, "dalvpn_config", key,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
+            prefs.edit().putString("wireguard_config", text).apply();
+            config = parsed;
+            runOnUiThread(() -> {
+                importButton.setEnabled(true);
+                configView.setText("WireGuard configuration saved securely");
+                Toast.makeText(this, "Configuration imported", Toast.LENGTH_LONG).show();
+            });
+        } catch (Exception e) {
+            runOnUiThread(() -> {
+                importButton.setEnabled(true);
+                Toast.makeText(this, "Invalid WireGuard config: " + message(e), Toast.LENGTH_LONG).show();
+            });
         }
     }
 
     private void loadSavedConfig() {
-        File file = new File(getFilesDir(), "wireguard.conf");
-        if (!file.exists()) return;
-        try (FileInputStream in = new FileInputStream(file);
-             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            int count;
-            while ((count = in.read(buffer)) != -1) out.write(buffer, 0, count);
-            configText = out.toString(StandardCharsets.UTF_8.name());
-            config = parseConfig(configText);
-            configView.setText("WireGuard configuration loaded");
+        try {
+            MasterKey key = new MasterKey.Builder(this).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build();
+            android.content.SharedPreferences prefs = EncryptedSharedPreferences.create(
+                    this, "dalvpn_config", key,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
+            String saved = prefs.getString("wireguard_config", null);
+            if (saved != null) {
+                config = Config.parse(new ByteArrayInputStream(saved.getBytes(StandardCharsets.UTF_8)));
+                configView.setText("Saved WireGuard configuration");
+            }
         } catch (Exception e) {
-            config = null;
-            configText = null;
-            configView.setText("Saved configuration could not be read. Import it again.");
+            Toast.makeText(this, "Could not load saved configuration", Toast.LENGTH_LONG).show();
         }
     }
 
     private void toggleConnection() {
         if (connected) {
-            executor.execute(() -> {
-                try {
-                    backend.setState(tunnel, Tunnel.State.DOWN, null);
-                } catch (Exception e) {
-                    showError(e);
-                }
-            });
+            runVpn(Tunnel.State.DOWN);
             return;
         }
-
         if (config == null) {
-            Toast.makeText(this, "Import a valid WireGuard .conf file first", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Import a WireGuard configuration first", Toast.LENGTH_LONG).show();
             return;
         }
-
-        Intent permissionIntent = GoBackend.VpnService.prepare(this);
-        if (permissionIntent != null) {
+        Intent intent = GoBackend.VpnService.prepare(this);
+        if (intent != null) {
             permissionPending = true;
-            startActivityForResult(permissionIntent, REQUEST_VPN_PERMISSION);
-        } else {
-            connectNow();
+            startActivityForResult(intent, REQUEST_VPN_PERMISSION);
+        } else runVpn(Tunnel.State.UP);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_VPN_PERMISSION && permissionPending) {
+            permissionPending = false;
+            if (resultCode == Activity.RESULT_OK) runVpn(Tunnel.State.UP);
         }
     }
 
-    private void connectNow() {
-        if (config == null) return;
-        showStatus("CONNECTING…", Color.rgb(255, 195, 95));
+    private void runVpn(Tunnel.State state) {
+        connectButton.setEnabled(false);
         executor.execute(() -> {
             try {
-                backend.setState(tunnel, Tunnel.State.UP, config);
+                backend.setState(tunnel, state, state == Tunnel.State.UP ? config : null);
+                runOnUiThread(() -> {
+                    connected = state == Tunnel.State.UP;
+                    connectButton.setEnabled(true);
+                    renderStatus(connected ? "Connected" : "Not connected");
+                });
             } catch (Exception e) {
                 runOnUiThread(() -> {
-                    connected = false;
-                    connectButton.setText("CONNECT");
-                    showStatus("CONNECTION FAILED", Color.rgb(255, 125, 125));
-                    Toast.makeText(this, "Connection failed: " + safeMessage(e), Toast.LENGTH_LONG).show();
+                    connectButton.setEnabled(true);
+                    Toast.makeText(this, "VPN error: " + message(e), Toast.LENGTH_LONG).show();
                 });
             }
         });
     }
 
-    private void showError(Exception e) {
-        runOnUiThread(() -> Toast.makeText(this,
-                "VPN error: " + safeMessage(e), Toast.LENGTH_LONG).show());
+    private String message(Exception e) {
+        return e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
     }
 
-    private String safeMessage(Exception e) {
-        String message = e.getMessage();
-        return message == null || message.trim().isEmpty()
-                ? e.getClass().getSimpleName() : message;
-    }
-
-    @Override
-    protected void onDestroy() {
+    @Override protected void onDestroy() {
         executor.shutdown();
         super.onDestroy();
     }
