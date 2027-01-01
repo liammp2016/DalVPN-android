@@ -2,7 +2,7 @@
 
 A native Android WireGuard client built with Java, the official WireGuard tunnel backend, and Material Design 3 components.
 
-<img src="DALVPN img.png" alt="DalVPN App Icon">
+<small><img src="DALVPN img.png" alt="DalVPN App Icon"></small>
 
 ## Features
 - Import WireGuard configuration text by pasting it.
