@@ -70,7 +70,7 @@ public class MainActivity extends AppCompatActivity {
         TextView view = new TextView(this);
         view.setText(value);
         view.setTextSize(size);
-        view.setTextColor(getColor(com.google.android.material.R.color.material_on_surface_emphasis_medium));
+        view.setTextColor(#C6C3D0);
         return view;
     }
 
@@ -79,13 +79,13 @@ public class MainActivity extends AppCompatActivity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(pad, dp(38), pad, pad);
-        root.setBackgroundColor(getColor(com.google.android.material.R.color.material_dynamic_neutral10));
+        root.setBackgroundColor(#101018);
 
         TextView brand = new TextView(this);
         brand.setText("DALVPN");
         brand.setTextSize(14);
         brand.setLetterSpacing(0.2f);
-        brand.setTextColor(getColor(com.google.android.material.R.color.material_dynamic_primary80));
+        brand.setTextColor(#D0BCFF);
         brand.setTypeface(null, android.graphics.Typeface.BOLD);
         root.addView(brand);
 
@@ -93,7 +93,7 @@ public class MainActivity extends AppCompatActivity {
         heading.setText("Your connection.\nYour control.");
         heading.setTextSize(30);
         heading.setTypeface(null, android.graphics.Typeface.BOLD);
-        heading.setTextColor(getColor(com.google.android.material.R.color.material_dynamic_neutral_variant99));
+        heading.setTextColor(#F4EFFA);
         LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
         headingParams.topMargin = dp(22);
         root.addView(heading, headingParams);
@@ -102,8 +102,8 @@ public class MainActivity extends AppCompatActivity {
         statusCard.setRadius(dp(28));
         statusCard.setCardElevation(0);
         statusCard.setStrokeWidth(dp(1));
-        statusCard.setStrokeColor(getColor(com.google.android.material.R.color.material_dynamic_neutral_variant30));
-        statusCard.setCardBackgroundColor(getColor(com.google.android.material.R.color.material_dynamic_neutral20));
+        statusCard.setStrokeColor(#494453);
+        statusCard.setCardBackgroundColor(#24212D);
         LinearLayout cardContent = new LinearLayout(this);
         cardContent.setOrientation(LinearLayout.VERTICAL);
         cardContent.setGravity(Gravity.CENTER);
