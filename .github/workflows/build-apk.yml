@@ -4,9 +4,11 @@ on:
   workflow_dispatch:
   push:
     branches: [ "main" ]
+    paths-ignore:
+      - "builds/**"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -25,9 +27,18 @@ jobs:
           gradle-version: '8.7'
       - name: Build debug APK
         run: gradle assembleDebug
-      - name: Upload APK
+      - name: Copy APK into repository
+        run: |
+          mkdir -p builds
+          cp app/build/outputs/apk/debug/app-debug.apk builds/DalVPN-debug.apk
+      - name: Commit APK to repository
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          commit_message: "Add latest DalVPN debug APK"
+          file_pattern: "builds/DalVPN-debug.apk"
+      - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: DalVPN-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          path: builds/DalVPN-debug.apk
           if-no-files-found: error
