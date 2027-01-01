@@ -22,3 +22,5 @@ GitHub Actions builds a debug APK on pushes, pull requests, and manual workflow 
 - Only import URLs from providers you trust.
 - WireGuard configurations contain private keys. Never publish them, commit them, or share URLs containing access tokens.
 - Redirects are not followed by the importer.
+## License
+MIT
