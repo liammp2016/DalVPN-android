@@ -140,7 +140,7 @@ public class MainActivity extends AppCompatActivity {
         inputLayout.setHint("HTTPS configuration URL");
         inputLayout.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINE);
         inputLayout.setBoxCornerRadii(dp(16), dp(16), dp(16), dp(16));
-        urlField = new TextInputEditText(inputLayout);
+        urlField = new TextInputEditText(this);
         urlField.setSingleLine(true);
         urlField.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
         inputLayout.addView(urlField, new ViewGroup.LayoutParams(-1, -2));
