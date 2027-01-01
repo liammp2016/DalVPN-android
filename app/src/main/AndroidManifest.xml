@@ -4,8 +4,6 @@
     <application
         android:allowBackup="false"
         android:label="DalVPN"
-        android:icon="@drawable/ic_launcher"
-        android:roundIcon="@drawable/ic_launcher"
         android:theme="@style/Theme.DalVPN"
         android:usesCleartextTraffic="false">
         <activity android:name=".MainActivity" android:exported="true">
